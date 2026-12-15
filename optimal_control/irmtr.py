@@ -436,6 +436,11 @@ class IRMTRMoreau:
             zeta = np.nan
             eligible = False
             reject_reason = ''
+            # Coarse-eligibility diagnostics: initialized on forced-fine steps too.
+            ml_threshold = et_threshold = np.nan
+            gf = gc = np.nan
+            ml_ok = et_ok = False
+            zeta_smooth = zeta_moreau = np.nan
             force_fine = ((c.fine_every > 0 and ell == len(self.levels)-1
                            and (k+1) % c.fine_every == 0) or
                           (c.smooth_only and ell == len(self.levels)-1
@@ -444,7 +449,7 @@ class IRMTRMoreau:
             if ell > 0 and (not c.smooth_only or ell==len(self.levels)-1) and not force_fine: #and mu>=0.05:
                 
                 R, P = self.levels[ell].R, self.levels[ell].P
-                zc = R @ z
+                zc = self._iterate_restrict(ell, z) if hasattr(self, "_iterate_restrict") else R @ z
                 if coarse_ev_cached is None:
                     coarse_ev_cached = self.evaluate(
                         ell-1, zc, mu, tau,
@@ -488,6 +493,10 @@ class IRMTRMoreau:
                 ml_ok = zeta <= ml_threshold
                 et_ok = gc >= et_threshold
                 eligible = ml_ok and et_ok
+                # Separate smooth and MY contributions to gradient inconsistency.
+                zeta_smooth = self.norm(ell-1, cev.g - R @ ev.g)
+                zeta_moreau = self.norm(
+                    ell-1, (cev.G - cev.g) - R @ (ev.G - ev.g))
 
                 #eligible = (zeta <= c.kappa_ml * min(delta, self.norm(ell, ev.G))
                 #            and self.norm(ell-1, cev.G) >= c.kappa_et*self.norm(ell, ev.G))
@@ -670,6 +679,14 @@ class IRMTRMoreau:
                                      accepted=accepted,cred=cred,predicted=predicted,
                                      gradient_error=ev.e, certified_residual=stationarity,
                                      zeta=zeta,eligible=eligible,
+                                     zeta_smooth=zeta_smooth,
+                                     zeta_moreau=zeta_moreau,
+                                     fine_gradient_norm=gf,
+                                     coarse_gradient_norm=gc,
+                                     ml_threshold=ml_threshold,
+                                     et_threshold=et_threshold,
+                                     ml_ok=ml_ok,et_ok=et_ok,
+                                     force_fine=force_fine,
                                      rejection=reject_reason,step_ratio = step_ratio))
             #if c.verbose  and (k < 3 or k % 50 == 0): #and ell == len(self.levels)-1
             #    indent = " "*(2-ell)
